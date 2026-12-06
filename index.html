@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spotify Family Plan Tracker &amp; Invoice Manager</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <!-- Google SSO Gate -->
+  <div id="authGate" class="min-h-screen flex items-center justify-center px-4 py-10">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-lg w-full max-w-md p-6 sm:p-8 space-y-6">
+      <div class="flex flex-col items-center text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424a.622.622 0 0 1-.857.207c-2.348-1.435-5.304-1.76-8.785-.964a.623.623 0 1 1-.277-1.215c3.809-.87 7.076-.496 9.712 1.115a.623.623 0 0 1 .207.857zm1.224-2.723a.78.78 0 0 1-1.072.257c-2.687-1.652-6.785-2.131-9.965-1.166a.78.78 0 0 1-.453-1.493c3.632-1.102 8.147-.568 11.233 1.33a.78.78 0 0 1 .257 1.072zm.105-2.835C14.692 8.95 9.375 8.775 6.297 9.71a.935.935 0 1 1-.543-1.79c3.533-1.072 9.404-.865 13.115 1.338a.935.935 0 0 1-.954 1.608z"/>
+          </svg>
+        </div>
+        <h1 class="text-xl font-bold text-slate-900">Spotify Family Plan Tracker</h1>
+        <p class="text-sm text-slate-500">Sign in with <strong class="text-slate-800">lucket.1030@gmail.com</strong> via Google SSO to continue</p>
+      </div>
+
+      <div id="authErrorBox" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 font-medium"></div>
+
+      <div class="space-y-3">
+        <button id="googleSignInBtn" type="button" class="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 shadow-xs transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          Sign in with Google
+        </button>
+
+        <button id="previewSignInBtn" type="button" class="w-full px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+          Preview Mode (unlock as lucket.1030@gmail.com)
+        </button>
+      </div>
+
+      <div class="border-t border-slate-100 pt-4">
+        <button id="toggleFirebaseConfigBtn" type="button" class="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900">
+          <span>Firebase Google SSO Setup</span>
+          <span id="firebaseStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600">Not configured</span>
+        </button>
+        <form id="firebaseConfigForm" class="hidden mt-3 space-y-2.5">
+          <p class="text-[11px] text-slate-500 leading-relaxed">Paste your Firebase Web App config to enable live Google SSO on GitHub Pages, Firebase Hosting, or ngrok (add your host to Firebase Authorized Domains).</p>
+          <input id="fbApiKeyInput" type="text" placeholder="apiKey" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="fbAuthDomainInput" type="text" placeholder="authDomain (e.g. your-app.firebaseapp.com)" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="fbProjectIdInput" type="text" placeholder="projectId" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button type="submit" class="w-full py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition">Save Firebase Config</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424a.622.622 0 0 1-.857.207c-2.348-1.435-5.304-1.76-8.785-.964a.623.623 0 1 1-.277-1.215c3.809-.87 7.076-.496 9.712 1.115a.623.623 0 0 1 .207.857zm1.224-2.723a.78.78 0 0 1-1.072.257c-2.687-1.652-6.785-2.131-9.965-1.166a.78.78 0 0 1-.453-1.493c3.632-1.102 8.147-.568 11.233 1.33a.78.78 0 0 1 .257 1.072zm.105-2.835C14.692 8.95 9.375 8.775 6.297 9.71a.935.935 0 1 1-.543-1.79c3.533-1.072 9.404-.865 13.115 1.338a.935.935 0 0 1-.954 1.608z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Spotify Family Plan Tracker</h1>
+          <p class="text-sm text-slate-500">Manage member billing cycles, 6-month transfers &amp; 5-day invoice reminders</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg shadow-xs">
+          <button id="prevMonthBtn" type="button" class="px-2.5 py-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-l-lg transition" title="Previous month" aria-label="Previous month">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <span id="currentMonthLabel" class="px-3 py-1.5 text-sm font-semibold text-slate-800 min-w-[132px] text-center"></span>
+          <button id="nextMonthBtn" type="button" class="px-2.5 py-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-r-lg transition" title="Next month" aria-label="Next month">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <button id="openSettingsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-xs transition">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Plan &amp; Payout Settings
+        </button>
+
+        <button id="addMemberBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 shadow-xs transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          Add Member
+        </button>
+
+        <button id="signOutBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-xs transition" title="Signed in as lucket.1030@gmail.com">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI & Cost Bar -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Monthly Plan Cost</span>
+          <span id="splitModeBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"></span>
+        </div>
+        <div class="mt-2 flex flex-wrap items-baseline gap-1.5">
+          <span id="currencyPrefix" class="text-lg font-semibold text-slate-400">$</span>
+          <input id="monthlyCostInput" type="number" step="0.01" min="0" class="w-24 text-2xl font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums" aria-label="Monthly Plan Base Cost" />
+          <span class="text-xs text-slate-400">+</span>
+          <input id="taxRateInput" type="number" step="0.1" min="0" class="w-14 text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums" aria-label="Tax Rate Percent" />
+          <span class="text-xs text-slate-500">% tax</span>
+        </div>
+        <p id="perPersonShareText" class="mt-1.5 text-xs text-slate-500 tabular-nums"></p>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Collected This Month</span>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="collectedAmountText" class="text-2xl font-bold text-emerald-600 tabular-nums">$0.00</span>
+          <span id="expectedAmountText" class="text-xs text-slate-500 tabular-nums">of $0.00</span>
+        </div>
+        <div class="mt-2.5 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+          <div id="collectionProgressBar" class="bg-emerald-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Payment Status</span>
+        <div class="mt-2 flex items-baseline gap-3">
+          <span id="paidCountText" class="text-2xl font-bold text-slate-900 tabular-nums">0 / 0</span>
+          <span class="text-xs text-slate-500">settled</span>
+        </div>
+        <p id="unpaidSummaryText" class="mt-1.5 text-xs text-slate-500"></p>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex flex-col justify-between">
+        <div>
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">6-Month Transfers</span>
+          <p id="sixMonthSummaryText" class="mt-2 text-sm font-semibold text-slate-800"></p>
+        </div>
+        <div class="mt-2 flex items-center gap-2">
+          <button id="exportCsvBtn" type="button" class="text-xs font-medium text-slate-600 hover:text-slate-900 underline underline-offset-2">Export CSV</button>
+          <span class="text-slate-300">•</span>
+          <button id="exportJsonBtn" type="button" class="text-xs font-medium text-slate-600 hover:text-slate-900 underline underline-offset-2">Backup JSON</button>
+          <span class="text-slate-300">•</span>
+          <label class="text-xs font-medium text-slate-600 hover:text-slate-900 underline underline-offset-2 cursor-pointer">
+            Import
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & Search Bar -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <button data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">All Members</button>
+        <button data-filter="unpaid" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">Unpaid / Due</button>
+        <button data-filter="paid" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">Paid / Covered</button>
+        <button data-filter="six_month" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">6-Month Cycle</button>
+      </div>
+      <div class="relative w-full sm:w-64">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input id="searchInput" type="text" placeholder="Search name or email..." class="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      </div>
+    </section>
+
+    <!-- Members Table / Cards -->
+    <section class="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4">Member</th>
+              <th class="py-3 px-4">Billing Cycle &amp; Date</th>
+              <th class="py-3 px-4">Amount</th>
+              <th class="py-3 px-4">Status (<span id="tableMonthLabel"></span>)</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="membersTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden py-12 text-center px-4 space-y-2">
+        <p id="emptyStateText" class="text-sm font-medium text-slate-600">No family members added yet.</p>
+        <button id="emptyAddMemberBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition">+ Add Your First Member</button>
+        <button id="clearFiltersBtn" type="button" class="hidden mt-2 text-xs font-semibold text-emerald-600 hover:text-emerald-700">Clear filters</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Member Modal -->
+  <div id="memberModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 id="memberModalTitle" class="text-lg font-bold text-slate-900">Edit Member</h2>
+        <button id="closeMemberModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="memberForm" class="p-5 space-y-4">
+        <input type="hidden" id="memberIdField" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="memberNameField" class="block text-xs font-semibold text-slate-700 mb-1">Spotify Profile Name *</label>
+            <input id="memberNameField" type="text" required class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g., Alex Chen" />
+          </div>
+          <div>
+            <label for="memberEmailField" class="block text-xs font-semibold text-slate-700 mb-1">Email Address *</label>
+            <input id="memberEmailField" type="email" required class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="alex@example.com" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="memberCycleField" class="block text-xs font-semibold text-slate-700 mb-1">Billing Frequency</label>
+            <select id="memberCycleField" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="monthly">Monthly</option>
+              <option value="six_month">Every 6 Months (Lump Sum)</option>
+            </select>
+          </div>
+          <div>
+            <label for="memberBillingDayField" class="block text-xs font-semibold text-slate-700 mb-1">Billing Day of Month (1–31)</label>
+            <input id="memberBillingDayField" type="number" min="1" max="31" required class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div id="sixMonthFieldsGroup" class="hidden p-3.5 bg-indigo-50/70 border border-indigo-100 rounded-xl space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-indigo-900">6-Month Cycle Tracking</span>
+            <span class="text-[11px] text-indigo-700">Covers 6 consecutive months from start</span>
+          </div>
+          <div>
+            <label for="memberSixMonthStartField" class="block text-xs font-medium text-indigo-900 mb-1">Current 6-Month Period Start Month</label>
+            <input id="memberSixMonthStartField" type="month" class="w-full px-3 py-2 text-sm border border-indigo-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="memberCustomAmountField" class="block text-xs font-semibold text-slate-700 mb-1">Custom Monthly Rate (optional)</label>
+            <input id="memberCustomAmountField" type="number" step="0.01" min="0" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Auto-split if blank" />
+          </div>
+          <div>
+            <label for="memberNotesField" class="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+            <input id="memberNotesField" type="text" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g., Pays via e-Transfer" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button id="cancelMemberModalBtn" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition">Save Member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Invoice & Email Reminder Modal -->
+  <div id="invoiceModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Payment Invoice &amp; Reminder</h2>
+          <p class="text-xs text-slate-500">Includes automatic 5-day deadline &amp; plan removal notice</p>
+        </div>
+        <button id="closeInvoiceModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <label for="invoiceReminderDateInput" class="block text-xs font-semibold text-slate-700 mb-1">Reminder Date</label>
+            <input id="invoiceReminderDateInput" type="date" class="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <span class="block text-xs font-semibold text-slate-700 mb-1">Due Date (+5 Days)</span>
+            <div id="invoiceDueDateDisplay" class="px-3 py-1.5 text-sm font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"></div>
+          </div>
+        </div>
+
+        <!-- Visual Invoice Preview -->
+        <div id="invoicePreviewCard" class="border border-slate-200 rounded-xl p-5 space-y-4 bg-white shadow-xs">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2 border-b border-slate-100 pb-4">
+            <div>
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Invoice</span>
+              <h3 class="mt-2 text-base font-bold text-slate-900">Spotify Premium Family Plan</h3>
+              <p id="invNumberText" class="text-xs text-slate-500 tabular-nums"></p>
+            </div>
+            <div class="sm:text-right text-xs text-slate-600 space-y-0.5">
+              <p>Issued: <strong id="invIssuedText" class="text-slate-900"></strong></p>
+              <p>Due By: <strong id="invDueText" class="text-rose-600"></strong></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Billed To</span>
+              <p id="invMemberName" class="font-semibold text-slate-900 mt-0.5"></p>
+              <p id="invMemberEmail" class="text-xs text-slate-500"></p>
+            </div>
+            <div class="sm:text-right">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Billing Period</span>
+              <p id="invPeriodText" class="font-medium text-slate-800 mt-0.5"></p>
+              <p id="invCycleDetailText" class="text-xs text-slate-500"></p>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 rounded-lg p-3.5 flex items-center justify-between border border-slate-100">
+            <span class="text-sm font-medium text-slate-700">Total Amount Due</span>
+            <span id="invAmountText" class="text-xl font-bold text-slate-900 tabular-nums"></span>
+          </div>
+
+          <div class="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-900 leading-relaxed">
+            <strong>Important Notice:</strong> Payment must be received within <strong>5 days</strong> of this reminder (by <span id="invNoticeDueDate" class="font-bold underline"></span>), or your account will be removed from the Spotify Family plan.
+          </div>
+
+          <div id="invPaymentInstructionsBox" class="text-xs text-slate-600 bg-slate-50 rounded-lg p-3 border border-slate-100"></div>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <button id="markReminderSentBtn" type="button" class="px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition">
+            Log Reminder Sent
+          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="copyEmailBtn" type="button" class="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition">
+              Copy Email Text
+            </button>
+            <a id="mailtoLinkBtn" href="#" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              Open in Email App
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Plan & Payout Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 class="text-lg font-bold text-slate-900">Plan &amp; Payout Settings</h2>
+        <button id="closeSettingsModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="settingsForm" class="p-5 space-y-4">
+        <div>
+          <label for="settingsSplitMode" class="block text-xs font-semibold text-slate-700 mb-1">Cost Split Formula</label>
+          <select id="settingsSplitMode" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="members_only">Split Monthly Cost ÷ Members Only</option>
+            <option value="include_owner">Split Monthly Cost ÷ (Members + You)</option>
+          </select>
+        </div>
+        <div>
+          <label for="settingsCurrency" class="block text-xs font-semibold text-slate-700 mb-1">Currency Symbol</label>
+          <input id="settingsCurrency" type="text" maxlength="4" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="$" />
+        </div>
+        <div>
+          <label for="settingsOwnerName" class="block text-xs font-semibold text-slate-700 mb-1">Your Name (for email sign-off)</label>
+          <input id="settingsOwnerName" type="text" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Plan Owner" />
+        </div>
+        <div>
+          <label for="settingsPaymentNote" class="block text-xs font-semibold text-slate-700 mb-1">Payment Instructions (shown on invoices)</label>
+          <textarea id="settingsPaymentNote" rows="2" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g., Send Interac e-Transfer to your.email@example.com"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+          <button id="resetDemoBtn" type="button" class="text-xs font-medium text-rose-600 hover:text-rose-700">Reset Sample Data</button>
+          <div class="flex items-center gap-2">
+            <button id="cancelSettingsBtn" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+            <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg">Save Settings</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Remove Member?</h3>
+      <p id="deleteModalText" class="text-sm text-slate-600"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="cancelDeleteBtn" type="button" class="px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+        <button id="confirmDeleteBtn" type="button" class="px-3.5 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg">Remove</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg transition-opacity"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'spotify_family_tracker_v1';
+
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function getCurrentMonthKey() {
+        const d = new Date();
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+      }
+
+      function getTodayISO() {
+        const d = new Date();
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      }
+
+      function shiftMonth(monthKey, delta) {
+        const [y, m] = monthKey.split('-').map(Number);
+        const dt = new Date(y, m - 1 + delta, 1);
+        return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1);
+      }
+
+      function monthDiff(fromKey, toKey) {
+        const [fy, fm] = fromKey.split('-').map(Number);
+        const [ty, tm] = toKey.split('-').map(Number);
+        return (ty - fy) * 12 + (tm - fm);
+      }
+
+      function formatMonthLabel(monthKey) {
+        const [y, m] = monthKey.split('-').map(Number);
+        return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+
+      function formatShortMonth(monthKey) {
+        const [y, m] = monthKey.split('-').map(Number);
+        return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      }
+
+      function ordinal(day) {
+        const n = Number(day);
+        if (n % 100 >= 11 && n % 100 <= 13) return n + 'th';
+        switch (n % 10) {
+          case 1: return n + 'st';
+          case 2: return n + 'nd';
+          case 3: return n + 'rd';
+          default: return n + 'th';
+        }
+      }
+
+      function addDaysISO(isoDate, days) {
+        const [y, m, d] = isoDate.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + days);
+        return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+      }
+
+      function formatDisplayDate(isoDate) {
+        const [y, m, d] = isoDate.split('-').map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function createDefaultState() {
+        const curMonth = getCurrentMonthKey();
+        return {
+          monthlyCost: 23.99,
+          taxRate: 12,
+          currency: '$',
+          splitMode: 'members_only',
+          ownerName: 'Lucas',
+          paymentNote: 'Please pay Lucas via e-Transfer to lucket.1030@gmail.com',
+          selectedMonth: curMonth,
+          sampleCleared: true,
+          members: []
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.members)) {
+              if (parsed.taxRate === undefined || parsed.taxRate === null) {
+                parsed.taxRate = 12;
+              }
+              if (parsed.monthlyCost === 22.99) {
+                parsed.monthlyCost = 23.99;
+              }
+              if (!parsed.ownerName || parsed.ownerName === 'Plan Owner') {
+                parsed.ownerName = 'Lucas';
+              }
+              if (!parsed.paymentNote || parsed.paymentNote === 'Please send an Interac e-Transfer or Venmo to the plan owner email.') {
+                parsed.paymentNote = 'Please pay Lucas via e-Transfer to lucket.1030@gmail.com';
+              }
+              if (!parsed.sampleCleared) {
+                parsed.members = parsed.members.filter((m) => !(m.email || '').endsWith('@example.com'));
+                parsed.sampleCleared = true;
+              }
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // Fallback to default state
+        }
+        return createDefaultState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage quota / sandbox restrictions
+        }
+      }
+
+      let state = loadState();
+      let activeFilter = 'all';
+      let searchQuery = '';
+      let activeInvoiceMemberId = null;
+      let pendingDeleteId = null;
+
+      function getTotalMonthlyCost() {
+        const base = Number(state.monthlyCost || 0);
+        const tax = Number(state.taxRate || 0);
+        return base * (1 + tax / 100);
+      }
+
+      function getBaseMonthlyShare() {
+        const count = state.members.length;
+        if (count === 0) return 0;
+        const divisor = state.splitMode === 'include_owner' ? count + 1 : count;
+        return getTotalMonthlyCost() / divisor;
+      }
+
+      function getMemberMonthlyRate(member) {
+        if (member.customAmount !== null && member.customAmount !== '' && !isNaN(Number(member.customAmount))) {
+          return Number(member.customAmount);
+        }
+        return getBaseMonthlyShare();
+      }
+
+      function getMemberCycleAmount(member) {
+        const monthly = getMemberMonthlyRate(member);
+        return member.cycle === 'six_month' ? monthly * 6 : monthly;
+      }
+
+      function getMemberMonthStatus(member, monthKey) {
+        if (member.cycle === 'six_month') {
+          const start = member.sixMonthStart || monthKey;
+          const diff = monthDiff(start, monthKey);
+          const windowEnd = shiftMonth(start, 5);
+          const nextDue = shiftMonth(start, 6);
+          const isPaidForCycle = Boolean(member.payments && member.payments[start]);
+
+          if (diff >= 0 && diff < 6) {
+            if (isPaidForCycle) {
+              return {
+                state: 'covered',
+                label: 'Covered (6-Mo)',
+                sublabel: formatShortMonth(start) + ' – ' + formatShortMonth(windowEnd),
+                isSettled: true,
+                cycleKey: start,
+                nextDue: nextDue
+              };
+            }
+            return {
+              state: 'unpaid',
+              label: '6-Mo Due',
+              sublabel: 'Cycle started ' + formatShortMonth(start),
+              isSettled: false,
+              cycleKey: start,
+              nextDue: nextDue
+            };
+          } else if (diff >= 6) {
+            return {
+              state: 'unpaid',
+              label: '6-Mo Renewal Due',
+              sublabel: 'Due since ' + formatShortMonth(nextDue),
+              isSettled: false,
+              cycleKey: monthKey,
+              nextDue: nextDue
+            };
+          } else {
+            return {
+              state: 'upcoming',
+              label: 'Starts ' + formatShortMonth(start),
+              sublabel: 'Pre-cycle',
+              isSettled: true,
+              cycleKey: start,
+              nextDue: start
+            };
+          }
+        }
+
+        const isPaid = Boolean(member.payments && member.payments[monthKey]);
+        return {
+          state: isPaid ? 'paid' : 'unpaid',
+          label: isPaid ? 'Paid' : 'Unpaid',
+          sublabel: 'Due ' + ordinal(member.billingDay || 1),
+          isSettled: isPaid,
+          cycleKey: monthKey,
+          nextDue: monthKey
+        };
+      }
+
+      function formatMoney(val) {
+        return (state.currency || '$') + Number(val || 0).toFixed(2);
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }, 2800);
+      }
+
+      function render() {
+        const monthKey = state.selectedMonth;
+        document.getElementById('currentMonthLabel').textContent = formatMonthLabel(monthKey);
+        document.getElementById('tableMonthLabel').textContent = formatShortMonth(monthKey);
+        document.getElementById('currencyPrefix').textContent = state.currency || '$';
+        const costEl = document.getElementById('monthlyCostInput');
+        if (document.activeElement !== costEl) {
+          costEl.value = Number(state.monthlyCost || 0).toFixed(2);
+        }
+        const taxEl = document.getElementById('taxRateInput');
+        if (document.activeElement !== taxEl) {
+          taxEl.value = Number(state.taxRate !== undefined ? state.taxRate : 12);
+        }
+
+        const count = state.members.length;
+        const divisor = state.splitMode === 'include_owner' ? count + 1 : count;
+        document.getElementById('splitModeBadge').textContent = state.splitMode === 'include_owner'
+          ? '÷ ' + divisor + ' (incl. you)'
+          : '÷ ' + divisor + ' members';
+
+        const totalWithTax = getTotalMonthlyCost();
+        const baseShare = getBaseMonthlyShare();
+        document.getElementById('perPersonShareText').textContent =
+          'Total w/ tax: ' + formatMoney(totalWithTax) + ' • Share: ' + formatMoney(baseShare) + '/mo';
+
+        let expectedMonthly = 0;
+        let collectedMonthly = 0;
+        let settledCount = 0;
+        let unpaidCount = 0;
+        let sixMonthCount = 0;
+        let sixMonthDueCount = 0;
+
+        state.members.forEach((m) => {
+          const rate = getMemberMonthlyRate(m);
+          const st = getMemberMonthStatus(m, monthKey);
+          expectedMonthly += rate;
+          if (st.isSettled) {
+            collectedMonthly += rate;
+            settledCount++;
+          } else {
+            unpaidCount++;
+          }
+          if (m.cycle === 'six_month') {
+            sixMonthCount++;
+            if (!st.isSettled) sixMonthDueCount++;
+          }
+        });
+
+        document.getElementById('collectedAmountText').textContent = formatMoney(collectedMonthly);
+        document.getElementById('expectedAmountText').textContent = 'of ' + formatMoney(expectedMonthly);
+        const pct = expectedMonthly > 0 ? Math.min(100, Math.round((collectedMonthly / expectedMonthly) * 100)) : 0;
+        document.getElementById('collectionProgressBar').style.width = pct + '%';
+
+        document.getElementById('paidCountText').textContent = settledCount + ' / ' + count;
+        document.getElementById('unpaidSummaryText').textContent = unpaidCount === 0
+          ? 'Everyone is settled for ' + formatShortMonth(monthKey)
+          : unpaidCount + ' member' + (unpaidCount > 1 ? 's' : '') + ' still unpaid';
+
+        document.getElementById('sixMonthSummaryText').textContent = sixMonthCount === 0
+          ? 'No 6-month members'
+          : sixMonthCount + ' on 6-mo plan (' + (sixMonthDueCount === 0 ? 'all covered' : sixMonthDueCount + ' due') + ')';
+
+        document.querySelectorAll('.filter-btn').forEach((btn) => {
+          const isActive = btn.dataset.filter === activeFilter;
+          btn.className = 'filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition ' +
+            (isActive
+              ? 'bg-slate-900 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200');
+        });
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = state.members.filter((m) => {
+          const st = getMemberMonthStatus(m, monthKey);
+          if (activeFilter === 'unpaid' && st.isSettled) return false;
+          if (activeFilter === 'paid' && !st.isSettled) return false;
+          if (activeFilter === 'six_month' && m.cycle !== 'six_month') return false;
+          if (q && !m.name.toLowerCase().includes(q) && !m.email.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const tbody = document.getElementById('membersTableBody');
+        const emptyState = document.getElementById('emptyState');
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '';
+          emptyState.classList.remove('hidden');
+          const noMembers = state.members.length === 0;
+          document.getElementById('emptyStateText').textContent = noMembers
+            ? 'No family members added yet.'
+            : 'No members match your current filter.';
+          document.getElementById('emptyAddMemberBtn').classList.toggle('hidden', !noMembers);
+          document.getElementById('clearFiltersBtn').classList.toggle('hidden', noMembers);
+        } else {
+          emptyState.classList.add('hidden');
+          tbody.innerHTML = filtered.map((m) => {
+            const st = getMemberMonthStatus(m, monthKey);
+            const cycleAmt = getMemberCycleAmount(m);
+            const reminderInfo = m.reminders && m.reminders[monthKey];
+
+            let statusBadgeClass = 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+            if (st.state === 'paid') statusBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+            else if (st.state === 'covered') statusBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100';
+            else if (st.state === 'upcoming') statusBadgeClass = 'bg-slate-100 text-slate-600 border-slate-200';
+
+            const cycleBadge = m.cycle === 'six_month'
+              ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">Every 6 Mo</span>'
+              : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">Monthly</span>';
+
+            const billingDetail = m.cycle === 'six_month'
+              ? 'Day ' + ordinal(m.billingDay || 1) + ' • Next: ' + formatShortMonth(st.nextDue)
+              : 'Every ' + ordinal(m.billingDay || 1) + ' of month';
+
+            const reminderChip = reminderInfo
+              ? '<div class="mt-1 text-[11px] text-amber-700 font-medium">Reminded ' + formatDisplayDate(reminderInfo.sentDate) + ' (Due ' + formatDisplayDate(reminderInfo.dueDate) + ')</div>'
+              : '';
+
+            return `
+              <tr class="hover:bg-slate-50/70 transition">
+                <td class="py-3.5 px-4 align-top">
+                  <div class="font-semibold text-slate-900">${escapeHtml(m.name)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(m.email)}</div>
+                  ${m.notes ? `<div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(m.notes)}</div>` : ''}
+                </td>
+                <td class="py-3.5 px-4 align-top">
+                  <div class="flex items-center gap-1.5">${cycleBadge}</div>
+                  <div class="text-xs text-slate-500 mt-1">${billingDetail}</div>
+                </td>
+                <td class="py-3.5 px-4 align-top tabular-nums">
+                  <div class="font-semibold text-slate-900">${formatMoney(cycleAmt)}</div>
+                  <div class="text-[11px] text-slate-500">${m.cycle === 'six_month' ? formatMoney(getMemberMonthlyRate(m)) + '/mo × 6' : 'per month'}</div>
+                </td>
+                <td class="py-3.5 px-4 align-top">
+                  <button type="button" data-action="toggle-paid" data-id="${m.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition ${statusBadgeClass}" title="Click to toggle payment status">
+                    <span class="w-1.5 h-1.5 rounded-full ${st.isSettled ? 'bg-current' : 'bg-rose-500'}"></span>
+                    ${escapeHtml(st.label)}
+                  </button>
+                  <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(st.sublabel)}</div>
+                  ${reminderChip}
+                </td>
+                <td class="py-3.5 px-4 align-top text-right">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <button type="button" data-action="invoice" data-id="${m.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition">
+                      Invoice
+                    </button>
+                    <button type="button" data-action="edit" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition" title="Edit member" aria-label="Edit ${escapeHtml(m.name)}">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                    </button>
+                    <button type="button" data-action="delete" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition" title="Remove member" aria-label="Remove ${escapeHtml(m.name)}">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function togglePayment(memberId) {
+        const member = state.members.find((m) => m.id === memberId);
+        if (!member) return;
+        const monthKey = state.selectedMonth;
+        if (!member.payments) member.payments = {};
+
+        if (member.cycle === 'six_month') {
+          const st = getMemberMonthStatus(member, monthKey);
+          if (st.state === 'covered') {
+            delete member.payments[member.sixMonthStart];
+            showToast(member.name + ' marked unpaid for 6-month cycle');
+          } else {
+            if (monthDiff(member.sixMonthStart || monthKey, monthKey) >= 6) {
+              member.sixMonthStart = monthKey;
+            }
+            member.payments[member.sixMonthStart] = true;
+            showToast('Recorded 6-month payment for ' + member.name);
+          }
+        } else {
+          if (member.payments[monthKey]) {
+            delete member.payments[monthKey];
+            showToast(member.name + ' marked unpaid for ' + formatShortMonth(monthKey));
+          } else {
+            member.payments[monthKey] = true;
+            showToast(member.name + ' marked paid for ' + formatShortMonth(monthKey));
+          }
+        }
+        saveState();
+        render();
+      }
+
+      function openMemberModal(memberId) {
+        const modal = document.getElementById('memberModal');
+        const isEdit = Boolean(memberId);
+        document.getElementById('memberModalTitle').textContent = isEdit ? 'Edit Member' : 'Add Family Member';
+
+        if (isEdit) {
+          const m = state.members.find((x) => x.id === memberId);
+          if (!m) return;
+          document.getElementById('memberIdField').value = m.id;
+          document.getElementById('memberNameField').value = m.name;
+          document.getElementById('memberEmailField').value = m.email;
+          document.getElementById('memberCycleField').value = m.cycle || 'monthly';
+          document.getElementById('memberBillingDayField').value = m.billingDay || 1;
+          document.getElementById('memberSixMonthStartField').value = m.sixMonthStart || state.selectedMonth;
+          document.getElementById('memberCustomAmountField').value = m.customAmount !== null && m.customAmount !== undefined ? m.customAmount : '';
+          document.getElementById('memberNotesField').value = m.notes || '';
+        } else {
+          document.getElementById('memberIdField').value = '';
+          document.getElementById('memberNameField').value = '';
+          document.getElementById('memberEmailField').value = '';
+          document.getElementById('memberCycleField').value = 'monthly';
+          document.getElementById('memberBillingDayField').value = 1;
+          document.getElementById('memberSixMonthStartField').value = state.selectedMonth;
+          document.getElementById('memberCustomAmountField').value = '';
+          document.getElementById('memberNotesField').value = '';
+        }
+
+        syncSixMonthFieldsVisibility();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeMemberModal() {
+        const modal = document.getElementById('memberModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function syncSixMonthFieldsVisibility() {
+        const cycle = document.getElementById('memberCycleField').value;
+        const grp = document.getElementById('sixMonthFieldsGroup');
+        if (cycle === 'six_month') {
+          grp.classList.remove('hidden');
+        } else {
+          grp.classList.add('hidden');
+        }
+      }
+
+      function openInvoiceModal(memberId) {
+        activeInvoiceMemberId = memberId;
+        document.getElementById('invoiceReminderDateInput').value = getTodayISO();
+        updateInvoicePreview();
+        const modal = document.getElementById('invoiceModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeInvoiceModal() {
+        const modal = document.getElementById('invoiceModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        activeInvoiceMemberId = null;
+      }
+
+      function buildInvoiceDetails() {
+        const member = state.members.find((m) => m.id === activeInvoiceMemberId);
+        if (!member) return null;
+        const reminderISO = document.getElementById('invoiceReminderDateInput').value || getTodayISO();
+        const dueISO = addDaysISO(reminderISO, 5);
+        const monthKey = state.selectedMonth;
+        const amount = getMemberCycleAmount(member);
+        const invNum = 'INV-' + monthKey.replace('-', '') + '-' + member.id.toUpperCase();
+
+        let periodLabel = formatMonthLabel(monthKey);
+        let cycleDetail = 'Monthly billing (Day ' + ordinal(member.billingDay || 1) + ')';
+        if (member.cycle === 'six_month') {
+          const st = getMemberMonthStatus(member, monthKey);
+          const startM = st.state === 'unpaid' && monthDiff(member.sixMonthStart || monthKey, monthKey) >= 6
+            ? monthKey
+            : (member.sixMonthStart || monthKey);
+          const endM = shiftMonth(startM, 5);
+          periodLabel = formatShortMonth(startM) + ' – ' + formatShortMonth(endM) + ' (6 Months)';
+          cycleDetail = '6-month lump sum (' + formatMoney(getMemberMonthlyRate(member)) + '/mo × 6)';
+        }
+
+        const subject = 'Spotify Family Plan Invoice (' + periodLabel + ') – Due ' + formatDisplayDate(dueISO);
+        const body = [
+          'Hi ' + member.name + ',',
+          '',
+          'This is a reminder for your share of the Spotify Premium Family plan.',
+          '',
+          'Invoice #: ' + invNum,
+          'Billing Period: ' + periodLabel,
+          'Amount Due: ' + formatMoney(amount),
+          'Reminder Date: ' + formatDisplayDate(reminderISO),
+          'Payment Due Date: ' + formatDisplayDate(dueISO) + ' (5 days from reminder)',
+          '',
+          'IMPORTANT: Payment must be received within 5 days of this reminder (by ' + formatDisplayDate(dueISO) + '), or you will be removed from the Spotify Family plan.',
+          '',
+          state.paymentNote ? 'Payment Instructions: ' + state.paymentNote : '',
+          '',
+          'Thanks,',
+          state.ownerName || 'Lucas'
+        ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
+
+        return { member, reminderISO, dueISO, amount, invNum, periodLabel, cycleDetail, subject, body };
+      }
+
+      function updateInvoicePreview() {
+        const info = buildInvoiceDetails();
+        if (!info) return;
+
+        document.getElementById('invoiceDueDateDisplay').textContent = formatDisplayDate(info.dueISO);
+        document.getElementById('invNumberText').textContent = info.invNum;
+        document.getElementById('invIssuedText').textContent = formatDisplayDate(info.reminderISO);
+        document.getElementById('invDueText').textContent = formatDisplayDate(info.dueISO);
+        document.getElementById('invMemberName').textContent = info.member.name;
+        document.getElementById('invMemberEmail').textContent = info.member.email;
+        document.getElementById('invPeriodText').textContent = info.periodLabel;
+        document.getElementById('invCycleDetailText').textContent = info.cycleDetail;
+        document.getElementById('invAmountText').textContent = formatMoney(info.amount);
+        document.getElementById('invNoticeDueDate').textContent = formatDisplayDate(info.dueISO);
+        document.getElementById('invPaymentInstructionsBox').textContent = state.paymentNote
+          ? 'Payment Instructions: ' + state.paymentNote
+          : 'No payment instructions set (configure in Plan & Payout Settings).';
+
+        const mailto = 'mailto:' + encodeURIComponent(info.member.email) +
+          '?subject=' + encodeURIComponent(info.subject) +
+          '&body=' + encodeURIComponent(info.body);
+        document.getElementById('mailtoLinkBtn').setAttribute('href', mailto);
+      }
+
+      function copyInvoiceEmail() {
+        const info = buildInvoiceDetails();
+        if (!info) return;
+        const fullText = 'To: ' + info.member.email + '\nSubject: ' + info.subject + '\n\n' + info.body;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(fullText).then(() => {
+            showToast('Invoice email copied to clipboard');
+          }).catch(() => fallbackCopy(fullText));
+        } else {
+          fallbackCopy(fullText);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Invoice email copied to clipboard');
+        } catch (e) {
+          showToast('Could not copy automatically');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function openSettingsModal() {
+        document.getElementById('settingsSplitMode').value = state.splitMode || 'members_only';
+        document.getElementById('settingsCurrency').value = state.currency || '$';
+        document.getElementById('settingsOwnerName').value = state.ownerName || '';
+        document.getElementById('settingsPaymentNote').value = state.paymentNote || '';
+        const modal = document.getElementById('settingsModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeSettingsModal() {
+        const modal = document.getElementById('settingsModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      document.getElementById('prevMonthBtn').addEventListener('click', () => {
+        state.selectedMonth = shiftMonth(state.selectedMonth, -1);
+        saveState();
+        render();
+      });
+
+      document.getElementById('nextMonthBtn').addEventListener('click', () => {
+        state.selectedMonth = shiftMonth(state.selectedMonth, 1);
+        saveState();
+        render();
+      });
+
+      document.getElementById('monthlyCostInput').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 0) {
+          state.monthlyCost = val;
+          saveState();
+          render();
+        }
+      });
+
+      document.getElementById('taxRateInput').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 0) {
+          state.taxRate = val;
+          saveState();
+          render();
+        }
+      });
+
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          render();
+        });
+      });
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        render();
+      });
+
+      document.getElementById('emptyAddMemberBtn').addEventListener('click', () => openMemberModal(null));
+
+      document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+        activeFilter = 'all';
+        searchQuery = '';
+        document.getElementById('searchInput').value = '';
+        render();
+      });
+
+      document.getElementById('membersTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        if (action === 'toggle-paid') {
+          togglePayment(id);
+        } else if (action === 'invoice') {
+          openInvoiceModal(id);
+        } else if (action === 'edit') {
+          openMemberModal(id);
+        } else if (action === 'delete') {
+          const m = state.members.find((x) => x.id === id);
+          if (!m) return;
+          pendingDeleteId = id;
+          document.getElementById('deleteModalText').textContent =
+            'Remove ' + m.name + ' (' + m.email + ') from your Spotify Family tracker?';
+          const modal = document.getElementById('deleteModal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+      });
+
+      document.getElementById('addMemberBtn').addEventListener('click', () => openMemberModal(null));
+      document.getElementById('closeMemberModalBtn').addEventListener('click', closeMemberModal);
+      document.getElementById('cancelMemberModalBtn').addEventListener('click', closeMemberModal);
+      document.getElementById('memberCycleField').addEventListener('change', syncSixMonthFieldsVisibility);
+
+      document.getElementById('memberForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('memberIdField').value;
+        const name = document.getElementById('memberNameField').value.trim();
+        const email = document.getElementById('memberEmailField').value.trim();
+        const cycle = document.getElementById('memberCycleField').value;
+        const billingDay = Math.min(31, Math.max(1, parseInt(document.getElementById('memberBillingDayField').value, 10) || 1));
+        const sixMonthStart = document.getElementById('memberSixMonthStartField').value || state.selectedMonth;
+        const rawCustom = document.getElementById('memberCustomAmountField').value.trim();
+        const customAmount = rawCustom === '' ? null : Math.max(0, parseFloat(rawCustom));
+        const notes = document.getElementById('memberNotesField').value.trim();
+
+        if (!name || !email) return;
+
+        if (id) {
+          const m = state.members.find((x) => x.id === id);
+          if (m) {
+            m.name = name;
+            m.email = email;
+            m.cycle = cycle;
+            m.billingDay = billingDay;
+            m.sixMonthStart = sixMonthStart;
+            m.customAmount = customAmount;
+            m.notes = notes;
+          }
+          showToast('Updated ' + name);
+        } else {
+          state.members.push({
+            id: 'm' + Date.now(),
+            name,
+            email,
+            cycle,
+            billingDay,
+            sixMonthStart,
+            customAmount,
+            notes,
+            payments: {},
+            reminders: {}
+          });
+          showToast('Added ' + name);
+        }
+        saveState();
+        closeMemberModal();
+        render();
+      });
+
+      document.getElementById('closeInvoiceModalBtn').addEventListener('click', closeInvoiceModal);
+      document.getElementById('invoiceReminderDateInput').addEventListener('change', updateInvoicePreview);
+      document.getElementById('copyEmailBtn').addEventListener('click', copyInvoiceEmail);
+      document.getElementById('markReminderSentBtn').addEventListener('click', () => {
+        const info = buildInvoiceDetails();
+        if (!info) return;
+        if (!info.member.reminders) info.member.reminders = {};
+        info.member.reminders[state.selectedMonth] = {
+          sentDate: info.reminderISO,
+          dueDate: info.dueISO
+        };
+        saveState();
+        render();
+        showToast('Logged reminder sent to ' + info.member.name);
+      });
+
+      document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+      document.getElementById('closeSettingsModalBtn').addEventListener('click', closeSettingsModal);
+      document.getElementById('cancelSettingsBtn').addEventListener('click', closeSettingsModal);
+      document.getElementById('settingsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.splitMode = document.getElementById('settingsSplitMode').value;
+        state.currency = document.getElementById('settingsCurrency').value.trim() || '$';
+        state.ownerName = document.getElementById('settingsOwnerName').value.trim() || 'Plan Owner';
+        state.paymentNote = document.getElementById('settingsPaymentNote').value.trim();
+        saveState();
+        closeSettingsModal();
+        render();
+        showToast('Settings saved');
+      });
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state = createDefaultState();
+        saveState();
+        closeSettingsModal();
+        render();
+        showToast('Sample data restored');
+      });
+
+      document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+        pendingDeleteId = null;
+        document.getElementById('deleteModal').classList.add('hidden');
+        document.getElementById('deleteModal').classList.remove('flex');
+      });
+
+      document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+        if (pendingDeleteId) {
+          state.members = state.members.filter((m) => m.id !== pendingDeleteId);
+          saveState();
+          render();
+          showToast('Member removed');
+        }
+        pendingDeleteId = null;
+        document.getElementById('deleteModal').classList.add('hidden');
+        document.getElementById('deleteModal').classList.remove('flex');
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const monthKey = state.selectedMonth;
+        const rows = [['Name', 'Email', 'Cycle', 'Billing Day', 'Amount', 'Status (' + monthKey + ')', 'Notes']];
+        state.members.forEach((m) => {
+          const st = getMemberMonthStatus(m, monthKey);
+          rows.push([
+            m.name,
+            m.email,
+            m.cycle === 'six_month' ? 'Every 6 Months' : 'Monthly',
+            String(m.billingDay || 1),
+            getMemberCycleAmount(m).toFixed(2),
+            st.label,
+            m.notes || ''
+          ]);
+        });
+        const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'spotify-family-tracker-' + monthKey + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported CSV for ' + formatShortMonth(monthKey));
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'spotify-family-backup.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Backup JSON downloaded');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (parsed && Array.isArray(parsed.members)) {
+              state = parsed;
+              saveState();
+              render();
+              showToast('Backup imported');
+            } else {
+              showToast('Invalid backup file');
+            }
+          } catch (err) {
+            showToast('Could not parse JSON file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      const ALLOWED_EMAIL = 'lucket.1030@gmail.com';
+      const FB_CONFIG_KEY = 'spotify_firebase_config_v1';
+      const AUTH_SESSION_KEY = 'spotify_auth_session_v1';
+
+      function loadFirebaseConfig() {
+        try {
+          const raw = localStorage.getItem(FB_CONFIG_KEY);
+          if (raw) {
+            const cfg = JSON.parse(raw);
+            if (cfg && cfg.apiKey && cfg.authDomain && cfg.projectId) return cfg;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function showAuthError(msg) {
+        const box = document.getElementById('authErrorBox');
+        if (!msg) {
+          box.classList.add('hidden');
+          box.textContent = '';
+        } else {
+          box.textContent = msg;
+          box.classList.remove('hidden');
+        }
+      }
+
+      function unlockApp() {
+        document.getElementById('authGate').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+        render();
+      }
+
+      function lockApp() {
+        document.getElementById('app').classList.add('hidden');
+        document.getElementById('authGate').classList.remove('hidden');
+      }
+
+      function refreshFirebaseBadge() {
+        const cfg = loadFirebaseConfig();
+        const badge = document.getElementById('firebaseStatusBadge');
+        if (cfg) {
+          badge.textContent = 'Configured';
+          badge.className = 'px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 font-semibold';
+          document.getElementById('fbApiKeyInput').value = cfg.apiKey || '';
+          document.getElementById('fbAuthDomainInput').value = cfg.authDomain || '';
+          document.getElementById('fbProjectIdInput').value = cfg.projectId || '';
+        } else {
+          badge.textContent = 'Not configured';
+          badge.className = 'px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600';
+        }
+      }
+
+      function ensureFirebaseInitialized() {
+        const cfg = loadFirebaseConfig();
+        if (!cfg || typeof firebase === 'undefined') return false;
+        if (!firebase.apps || firebase.apps.length === 0) {
+          firebase.initializeApp(cfg);
+        }
+        return true;
+      }
+
+      document.getElementById('toggleFirebaseConfigBtn').addEventListener('click', () => {
+        document.getElementById('firebaseConfigForm').classList.toggle('hidden');
+      });
+
+      document.getElementById('firebaseConfigForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const apiKey = document.getElementById('fbApiKeyInput').value.trim();
+        const authDomain = document.getElementById('fbAuthDomainInput').value.trim();
+        const projectId = document.getElementById('fbProjectIdInput').value.trim();
+        if (!apiKey || !authDomain || !projectId) {
+          showAuthError('Please fill in apiKey, authDomain, and projectId.');
+          return;
+        }
+        try {
+          localStorage.setItem(FB_CONFIG_KEY, JSON.stringify({ apiKey, authDomain, projectId }));
+        } catch (err) {}
+        refreshFirebaseBadge();
+        showAuthError('');
+        document.getElementById('firebaseConfigForm').classList.add('hidden');
+        showToast('Firebase SSO config saved');
+      });
+
+      document.getElementById('googleSignInBtn').addEventListener('click', async () => {
+        showAuthError('');
+        if (!ensureFirebaseInitialized()) {
+          showAuthError('Configure your Firebase Web App keys below first (or use Preview Mode to test here).');
+          document.getElementById('firebaseConfigForm').classList.remove('hidden');
+          return;
+        }
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          provider.setCustomParameters({ login_hint: ALLOWED_EMAIL });
+          const result = await firebase.auth().signInWithPopup(provider);
+          const email = (result.user && result.user.email || '').toLowerCase();
+          if (email !== ALLOWED_EMAIL) {
+            await firebase.auth().signOut();
+            showAuthError('Access denied: signed in as ' + email + '. Only ' + ALLOWED_EMAIL + ' is authorized.');
+            return;
+          }
+          try {
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ email: ALLOWED_EMAIL, mode: 'firebase' }));
+          } catch (err) {}
+          unlockApp();
+        } catch (err) {
+          showAuthError('Google Sign-In could not complete here (' + (err.message || 'popup blocked') + '). Use Preview Mode below or run on your hosted domain.');
+        }
+      });
+
+      document.getElementById('previewSignInBtn').addEventListener('click', () => {
+        showAuthError('');
+        try {
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ email: ALLOWED_EMAIL, mode: 'preview' }));
+        } catch (err) {}
+        unlockApp();
+      });
+
+      document.getElementById('signOutBtn').addEventListener('click', async () => {
+        try {
+          localStorage.removeItem(AUTH_SESSION_KEY);
+        } catch (err) {}
+        if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0) {
+          try {
+            await firebase.auth().signOut();
+          } catch (err) {}
+        }
+        lockApp();
+      });
+
+      function initAuth() {
+        refreshFirebaseBadge();
+        if (ensureFirebaseInitialized()) {
+          firebase.auth().onAuthStateChanged((user) => {
+            if (user && (user.email || '').toLowerCase() === ALLOWED_EMAIL) {
+              unlockApp();
+            }
+          });
+        }
+        try {
+          const saved = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
+          if (saved && saved.email === ALLOWED_EMAIL) {
+            unlockApp();
+            return;
+          }
+        } catch (err) {}
+        lockApp();
+      }
+
+      initAuth();
+    })();
+  </script>
+</body>
+</html>
