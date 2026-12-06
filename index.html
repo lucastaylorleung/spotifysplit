@@ -175,6 +175,7 @@
         <button data-filter="unpaid" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">Unpaid / Due</button>
         <button data-filter="paid" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">Paid / Covered</button>
         <button data-filter="six_month" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">6-Month Cycle</button>
+        <button data-filter="archived" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">Archived (<span id="archivedCountBadge">0</span>)</button>
       </div>
       <div class="relative w-full sm:w-64">
         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -366,8 +367,9 @@
         <div>
           <label for="settingsSplitMode" class="block text-xs font-semibold text-slate-700 mb-1">Cost Split Formula</label>
           <select id="settingsSplitMode" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-            <option value="members_only">Split Monthly Cost ÷ Members Only</option>
-            <option value="include_owner">Split Monthly Cost ÷ (Members + You)</option>
+            <option value="fixed_6">Fixed Split ÷ 6 People (Always)</option>
+            <option value="members_only">Split Monthly Cost ÷ Active Members Only</option>
+            <option value="include_owner">Split Monthly Cost ÷ (Active Members + You)</option>
           </select>
         </div>
         <div>
@@ -387,6 +389,39 @@
           <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg">Save Settings</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Member Track Record (History) Modal -->
+  <div id="historyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div>
+          <h2 id="historyMemberName" class="text-lg font-bold text-slate-900">Member Track Record</h2>
+          <p id="historyMemberMeta" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="closeHistoryModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+          <div class="flex items-center gap-2">
+            <button id="historyPrevYearBtn" type="button" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span id="historyYearLabel" class="text-sm font-bold text-slate-900 min-w-[56px] text-center tabular-nums"></span>
+            <button id="historyNextYearBtn" type="button" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <div id="historyYearSummary" class="text-xs font-semibold text-slate-700 tabular-nums"></div>
+        </div>
+
+        <div id="historyMonthsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+        <p class="text-[11px] text-slate-400 text-center">Click any month to toggle Paid / Unpaid for that month.</p>
+      </div>
     </div>
   </div>
 
@@ -451,6 +486,8 @@
     let activeFilter = "all";
     let searchQuery = "";
     let activeInvoiceMemberId = null;
+    let activeHistoryMemberId = null;
+    let activeHistoryYear = new Date().getFullYear();
     let pendingDeleteId = null;
 
     function pad2(n) {
@@ -516,7 +553,7 @@
         monthlyCost: 23.99,
         taxRate: 12,
         currency: "$",
-        splitMode: "members_only",
+        splitMode: "fixed_6",
         ownerName: "Lucas",
         paymentNote: "Please pay Lucas via e-Transfer to lucket.1030@gmail.com",
         selectedMonth: getCurrentMonthKey(),
@@ -605,7 +642,7 @@
             state.monthlyCost = d.monthlyCost !== undefined ? d.monthlyCost : 23.99;
             state.taxRate = d.taxRate !== undefined ? d.taxRate : 12;
             state.currency = d.currency || "$";
-            state.splitMode = d.splitMode || "members_only";
+            state.splitMode = d.splitMode || "fixed_6";
             state.ownerName = d.ownerName || "Lucas";
             state.paymentNote = d.paymentNote || "Please pay Lucas via e-Transfer to lucket.1030@gmail.com";
             if (d.selectedMonth) state.selectedMonth = d.selectedMonth;
@@ -729,11 +766,19 @@
       return base * (1 + tax / 100);
     }
 
+    function getActiveMembers() {
+      return state.members.filter((m) => !m.archived);
+    }
+
+    function getSplitDivisor() {
+      if (state.splitMode === "fixed_6") return 6;
+      const count = getActiveMembers().length;
+      if (count === 0) return 6;
+      return state.splitMode === "include_owner" ? count + 1 : count;
+    }
+
     function getBaseMonthlyShare() {
-      const count = state.members.length;
-      if (count === 0) return 0;
-      const divisor = state.splitMode === "include_owner" ? count + 1 : count;
-      return getTotalMonthlyCost() / divisor;
+      return getTotalMonthlyCost() / getSplitDivisor();
     }
 
     function getMemberMonthlyRate(member) {
@@ -848,11 +893,16 @@
         taxEl.value = Number(state.taxRate !== undefined ? state.taxRate : 12);
       }
 
-      const count = state.members.length;
-      const divisor = state.splitMode === "include_owner" ? count + 1 : count;
-      document.getElementById("splitModeBadge").textContent = state.splitMode === "include_owner"
-        ? "÷ " + divisor + " (incl. you)"
-        : "÷ " + divisor + " members";
+      const activeMembers = getActiveMembers();
+      const archivedMembers = state.members.filter((m) => Boolean(m.archived));
+      const count = activeMembers.length;
+      const divisor = getSplitDivisor();
+      document.getElementById("splitModeBadge").textContent = state.splitMode === "fixed_6"
+        ? "Fixed ÷ 6"
+        : (state.splitMode === "include_owner" ? "÷ " + divisor + " (incl. you)" : "÷ " + divisor + " members");
+
+      const archivedBadgeEl = document.getElementById("archivedCountBadge");
+      if (archivedBadgeEl) archivedBadgeEl.textContent = String(archivedMembers.length);
 
       const totalWithTax = getTotalMonthlyCost();
       const baseShare = getBaseMonthlyShare();
@@ -866,7 +916,7 @@
       let sixMonthCount = 0;
       let sixMonthDueCount = 0;
 
-      state.members.forEach((m) => {
+      activeMembers.forEach((m) => {
         const rate = getMemberMonthlyRate(m);
         const st = getMemberMonthStatus(m, monthKey);
         expectedMonthly += rate;
@@ -906,10 +956,16 @@
 
       const q = searchQuery.trim().toLowerCase();
       const filtered = state.members.filter((m) => {
-        const st = getMemberMonthStatus(m, monthKey);
-        if (activeFilter === "unpaid" && st.isSettled) return false;
-        if (activeFilter === "paid" && !st.isSettled) return false;
-        if (activeFilter === "six_month" && m.cycle !== "six_month") return false;
+        const isArch = Boolean(m.archived);
+        if (activeFilter === "archived") {
+          if (!isArch) return false;
+        } else {
+          if (isArch) return false;
+          const st = getMemberMonthStatus(m, monthKey);
+          if (activeFilter === "unpaid" && st.isSettled) return false;
+          if (activeFilter === "paid" && !st.isSettled) return false;
+          if (activeFilter === "six_month" && m.cycle !== "six_month") return false;
+        }
         if (q && !m.name.toLowerCase().includes(q) && !m.email.toLowerCase().includes(q)) return false;
         return true;
       });
@@ -920,12 +976,12 @@
       if (filtered.length === 0) {
         tbody.innerHTML = "";
         emptyState.classList.remove("hidden");
-        const noMembers = state.members.length === 0;
-        document.getElementById("emptyStateText").textContent = noMembers
-          ? "No family members added yet."
-          : "No members match your current filter.";
+        const noMembers = activeFilter !== "archived" && activeMembers.length === 0;
+        document.getElementById("emptyStateText").textContent = activeFilter === "archived"
+          ? "No archived members."
+          : (noMembers ? "No active family members added yet." : "No members match your current filter.");
         document.getElementById("emptyAddMemberBtn").classList.toggle("hidden", !noMembers);
-        document.getElementById("clearFiltersBtn").classList.toggle("hidden", noMembers);
+        document.getElementById("clearFiltersBtn").classList.toggle("hidden", noMembers || activeFilter === "archived");
       } else {
         emptyState.classList.add("hidden");
         tbody.innerHTML = filtered.map((m) => {
@@ -953,7 +1009,7 @@
           return `
             <tr class="hover:bg-slate-50/70 transition">
               <td class="py-3.5 px-4 align-top">
-                <div class="font-semibold text-slate-900">${escapeHtml(m.name)}</div>
+                <button type="button" data-action="history" data-id="${m.id}" class="font-semibold text-slate-900 hover:text-emerald-700 hover:underline text-left">${escapeHtml(m.name)}</button>
                 <div class="text-xs text-slate-500">${escapeHtml(m.email)}</div>
                 ${m.notes ? `<div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(m.notes)}</div>` : ""}
               </td>
@@ -966,22 +1022,39 @@
                 <div class="text-[11px] text-slate-500">${m.cycle === "six_month" ? formatMoney(getMemberMonthlyRate(m)) + "/mo × 6" : "per month"}</div>
               </td>
               <td class="py-3.5 px-4 align-top">
-                <button type="button" data-action="toggle-paid" data-id="${m.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition ${statusBadgeClass}" title="Click to toggle payment status">
-                  <span class="w-1.5 h-1.5 rounded-full ${st.isSettled ? "bg-current" : "bg-rose-500"}"></span>
-                  ${escapeHtml(st.label)}
-                </button>
-                <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(st.sublabel)}</div>
-                ${reminderChip}
+                ${m.archived ? `
+                  <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">Archived</span>
+                  <div class="text-[11px] text-slate-400 mt-1">${m.archivedAt ? "Left " + formatDisplayDate(m.archivedAt.slice(0, 10)) : "Inactive"}</div>
+                ` : `
+                  <button type="button" data-action="toggle-paid" data-id="${m.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition ${statusBadgeClass}" title="Click to toggle payment status">
+                    <span class="w-1.5 h-1.5 rounded-full ${st.isSettled ? "bg-current" : "bg-rose-500"}"></span>
+                    ${escapeHtml(st.label)}
+                  </button>
+                  <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(st.sublabel)}</div>
+                  ${reminderChip}
+                `}
               </td>
               <td class="py-3.5 px-4 align-top text-right">
                 <div class="inline-flex items-center justify-end gap-1.5">
-                  <button type="button" data-action="invoice" data-id="${m.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition">
-                    Invoice
+                  <button type="button" data-action="history" data-id="${m.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+                    History
                   </button>
-                  <button type="button" data-action="edit" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition" title="Edit member" aria-label="Edit ${escapeHtml(m.name)}">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                  </button>
-                  <button type="button" data-action="delete" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition" title="Remove member" aria-label="Remove ${escapeHtml(m.name)}">
+                  ${m.archived ? `
+                    <button type="button" data-action="unarchive" data-id="${m.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition">
+                      Restore
+                    </button>
+                  ` : `
+                    <button type="button" data-action="invoice" data-id="${m.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition">
+                      Invoice
+                    </button>
+                    <button type="button" data-action="edit" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition" title="Edit member" aria-label="Edit ${escapeHtml(m.name)}">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                    </button>
+                    <button type="button" data-action="archive" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 transition" title="Archive member" aria-label="Archive ${escapeHtml(m.name)}">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                    </button>
+                  `}
+                  <button type="button" data-action="delete" data-id="${m.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition" title="Delete permanently" aria-label="Delete ${escapeHtml(m.name)}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                   </button>
                 </div>
@@ -990,12 +1063,15 @@
           `;
         }).join("");
       }
+      if (activeHistoryMemberId && !document.getElementById("historyModal").classList.contains("hidden")) {
+        renderHistoryModal();
+      }
     }
 
-    async function togglePayment(memberId) {
+    async function togglePayment(memberId, targetMonthKey) {
       const member = state.members.find((m) => m.id === memberId);
       if (!member) return;
-      const monthKey = state.selectedMonth;
+      const monthKey = targetMonthKey || state.selectedMonth;
       const nextPayments = { ...(member.payments || {}) };
 
       if (member.cycle === "six_month") {
@@ -1084,6 +1160,74 @@
       modal.classList.add("hidden");
       modal.classList.remove("flex");
       activeInvoiceMemberId = null;
+    }
+
+    function openHistoryModal(memberId) {
+      activeHistoryMemberId = memberId;
+      activeHistoryYear = Number((state.selectedMonth || getCurrentMonthKey()).split("-")[0]) || new Date().getFullYear();
+      renderHistoryModal();
+      const modal = document.getElementById("historyModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeHistoryModal() {
+      const modal = document.getElementById("historyModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      activeHistoryMemberId = null;
+    }
+
+    function renderHistoryModal() {
+      const member = state.members.find((m) => m.id === activeHistoryMemberId);
+      if (!member) return;
+      document.getElementById("historyMemberName").textContent = member.name + " — Track Record";
+      document.getElementById("historyMemberMeta").textContent =
+        member.email + " • " + (member.cycle === "six_month" ? "Every 6 Months" : "Monthly (Day " + ordinal(member.billingDay || 1) + ")") +
+        (member.archived ? " • Archived" : "");
+      document.getElementById("historyYearLabel").textContent = String(activeHistoryYear);
+
+      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const rate = getMemberMonthlyRate(member);
+      let settledMonths = 0;
+      let paidTotal = 0;
+
+      const cardsHtml = monthNames.map((label, idx) => {
+        const mk = activeHistoryYear + "-" + pad2(idx + 1);
+        const st = getMemberMonthStatus(member, mk);
+        const rem = member.reminders && member.reminders[mk];
+        if (st.isSettled) {
+          settledMonths++;
+          paidTotal += rate;
+        }
+        let cardCls = "bg-rose-50/70 border-rose-200 hover:bg-rose-100/70";
+        let pillCls = "bg-rose-100 text-rose-800";
+        if (st.state === "paid") {
+          cardCls = "bg-emerald-50/80 border-emerald-200 hover:bg-emerald-100/80";
+          pillCls = "bg-emerald-100 text-emerald-800";
+        } else if (st.state === "covered") {
+          cardCls = "bg-indigo-50/80 border-indigo-200 hover:bg-indigo-100/80";
+          pillCls = "bg-indigo-100 text-indigo-800";
+        } else if (st.state === "upcoming") {
+          cardCls = "bg-slate-50 border-slate-200 hover:bg-slate-100";
+          pillCls = "bg-slate-200 text-slate-700";
+        }
+
+        return `
+          <button type="button" data-history-month="${mk}" class="p-3 rounded-xl border text-left transition ${cardCls}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-sm font-bold text-slate-900">${label} ${activeHistoryYear}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${pillCls}">${escapeHtml(st.label)}</span>
+            </div>
+            <div class="mt-1.5 text-[11px] text-slate-600 tabular-nums">${formatMoney(rate)}</div>
+            ${rem ? `<div class="mt-0.5 text-[10px] text-amber-700 font-medium">Reminded ${formatDisplayDate(rem.sentDate)}</div>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      document.getElementById("historyMonthsGrid").innerHTML = cardsHtml;
+      document.getElementById("historyYearSummary").textContent =
+        settledMonths + " / 12 months settled (" + formatMoney(paidTotal) + ")";
     }
 
     function buildInvoiceDetails() {
@@ -1184,7 +1328,7 @@
     }
 
     function openSettingsModal() {
-      document.getElementById("settingsSplitMode").value = state.splitMode || "members_only";
+      document.getElementById("settingsSplitMode").value = state.splitMode || "fixed_6";
       document.getElementById("settingsCurrency").value = state.currency || "$";
       document.getElementById("settingsOwnerName").value = state.ownerName || "Lucas";
       document.getElementById("settingsPaymentNote").value = state.paymentNote || "";
@@ -1257,10 +1401,22 @@
       const id = btn.dataset.id;
       if (action === "toggle-paid") {
         togglePayment(id);
+      } else if (action === "history") {
+        openHistoryModal(id);
       } else if (action === "invoice") {
         openInvoiceModal(id);
       } else if (action === "edit") {
         openMemberModal(id);
+      } else if (action === "archive") {
+        const m = state.members.find((x) => x.id === id);
+        if (!m) return;
+        updateMemberInCloud(id, { archived: true, archivedAt: new Date().toISOString() });
+        showToast("Archived " + m.name);
+      } else if (action === "unarchive") {
+        const m = state.members.find((x) => x.id === id);
+        if (!m) return;
+        updateMemberInCloud(id, { archived: false, archivedAt: "" });
+        showToast("Restored " + m.name);
       } else if (action === "delete") {
         const m = state.members.find((x) => x.id === id);
         if (!m) return;
@@ -1314,6 +1470,20 @@
     });
 
     document.getElementById("closeInvoiceModalBtn").addEventListener("click", closeInvoiceModal);
+    document.getElementById("closeHistoryModalBtn").addEventListener("click", closeHistoryModal);
+    document.getElementById("historyPrevYearBtn").addEventListener("click", () => {
+      activeHistoryYear--;
+      renderHistoryModal();
+    });
+    document.getElementById("historyNextYearBtn").addEventListener("click", () => {
+      activeHistoryYear++;
+      renderHistoryModal();
+    });
+    document.getElementById("historyMonthsGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-history-month]");
+      if (!btn || !activeHistoryMemberId) return;
+      togglePayment(activeHistoryMemberId, btn.dataset.historyMonth);
+    });
     document.getElementById("invoiceReminderDateInput").addEventListener("change", updateInvoicePreview);
     document.getElementById("copyEmailBtn").addEventListener("click", copyInvoiceEmail);
     document.getElementById("markReminderSentBtn").addEventListener("click", async () => {
